@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dot portrait</title>
+<style>
+  :root { --bg: #040617; --dot: #e6ebff; }
+  html, body { margin: 0; background: var(--bg); color: var(--dot); }
+
+  /* ---- COPY: section + canvas styles ---- */
+  .portrait-section {
+    min-height: 100vh; display: grid; place-items: center; padding: 4vh 4vw;
+    background: radial-gradient(ellipse at 50% 45%, #0a0d2a 0%, var(--bg) 70%);
+  }
+  #dotPortrait { width: min(92vw, 560px); display: block; touch-action: pan-y; }
+</style>
+</head>
+<body>
+
+<!-- ---- COPY: markup ---- -->
+<section class="portrait-section">
+  <canvas id="dotPortrait" role="img" aria-label="Dot portrait of Jayaprasad"></canvas>
+</section>
+
+<!-- ---- COPY: dots.js (the portrait's dot positions) must load before the script ---- -->
+<script src="dots.js"></script>
+
+<!-- ---- COPY: script ---- -->
+<script>
+(() => {
+  const canvas = document.getElementById('dotPortrait');
+  const ctx = canvas.getContext('2d');
+  const P = window.DOT_PORTRAIT;
+
+  // Tweak these
+  const CFG = {
+    keep: 1,        // 1 = every dot of your portrait; 0.7 = keep 70% (fewer dots)
+    size: 1,        // dot size multiplier
+    radius: 90,     // mouse/touch repel radius (px)
+    push: 1.4,      // repel strength
+    spring: 0.05,   // how fast dots return home
+    damp: 0.86,     // lower = less bouncy
+    intro: 1.1      // seconds each dot takes to fly in
+  };
+
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const ease = p => 1 - Math.pow(1 - p, 3);
+
+  let dots = [], W = 0, H = 0, raf = 0, t0 = 0;
+  const mouse = { x: -1e4, y: -1e4 };
+
+  // One soft glowing dot, drawn once and reused
+  const sprite = (() => {
+    const s = document.createElement('canvas');
+    s.width = s.height = 64;
+    const g = s.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0,    'rgba(255,255,255,1)');
+    gr.addColorStop(0.22, 'rgba(240,244,255,1)');
+    gr.addColorStop(0.40, 'rgba(150,170,255,0.22)');
+    gr.addColorStop(1,    'rgba(90,110,255,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 64, 64);
+    return s;
+  })();
+
+  function build() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = Math.round(canvas.getBoundingClientRect().width) || 560;
+    H = Math.round(W * P.h / P.w);
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    canvas.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const k = W / P.w;                       // scale from source image to screen
+    const size = Math.max(5.5, 11 * k) * CFG.size;
+    dots = [];
+    for (let i = 0; i < P.d.length; i += 3) {
+      if (Math.random() > CFG.keep) continue;
+      const hx = P.d[i] * k, hy = P.d[i + 1] * k, v = P.d[i + 2] / 255;
+      dots.push({
+        hx, hy, ox: 0, oy: 0, vx: 0, vy: 0, v, s: size,
+        ph: Math.random() * 6.28,
+        d: Math.random() * 0.6 + (hy / H) * 0.6,         // fly-in delay: top to bottom
+        sx: (Math.random() - 0.5) * 60,
+        sy: (Math.random() - 0.5) * 60 + 40
+      });
+    }
+  }
+
+  function frame(now) {
+    const t = (now - t0) / 1000;
+    const R = CFG.radius, R2 = R * R;
+    ctx.clearRect(0, 0, W, H);
+    for (const d of dots) {
+      if (!reduce) {
+        const dx = d.hx + d.ox - mouse.x, dy = d.hy + d.oy - mouse.y, q = dx * dx + dy * dy;
+        if (q < R2) {
+          const dist = Math.sqrt(q) || 1, f = (1 - dist / R) * CFG.push;
+          d.vx += dx / dist * f; d.vy += dy / dist * f;
+        }
+        d.vx = (d.vx - d.ox * CFG.spring) * CFG.damp;
+        d.vy = (d.vy - d.oy * CFG.spring) * CFG.damp;
+        d.ox += d.vx; d.oy += d.vy;
+      }
+      const p = reduce ? 1 : ease(clamp((t - d.d) / CFG.intro));
+      const x = d.hx + d.ox + (1 - p) * d.sx;
+      const y = d.hy + d.oy + (1 - p) * d.sy;
+      const tw = reduce ? 1 : 0.9 + 0.1 * Math.sin(t * 2.2 + d.ph);
+      ctx.globalAlpha = clamp(0.3 + 0.7 * d.v) * p * tw;
+      ctx.drawImage(sprite, x - d.s / 2, y - d.s / 2, d.s, d.s);
+    }
+    ctx.globalAlpha = 1;
+    if (!reduce) raf = requestAnimationFrame(frame);
+  }
+
+  function start() {            // replays the fly-in every time
+    t0 = performance.now();
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(frame);
+  }
+  function stop() { cancelAnimationFrame(raf); raf = 0; }
+
+  canvas.addEventListener('pointermove', e => {
+    const r = canvas.getBoundingClientRect();
+    mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top;
+  });
+  canvas.addEventListener('pointerleave', () => { mouse.x = mouse.y = -1e4; });
+
+  // Replay when scrolled into view (down or up), pause when off-screen
+  new IntersectionObserver(([e]) => (e.isIntersecting ? start() : stop()), { threshold: 0.3 })
+    .observe(canvas);
+
+  let rz;
+  addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { build(); start(); }, 200); });
+
+  build();
+  start();
+})();
+</script>
+</body>
+</html>
