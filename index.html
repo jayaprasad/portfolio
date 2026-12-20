@@ -391,7 +391,6 @@
 </head>
 <body>
   <div id="welcome-overlay" class="welcome-overlay">
-    <img id="welcome-portrait-img" class="welcome-portrait-img" src="dot_portrait_clean_3.png" alt="Jayaprasad VN dot portrait" />
     <canvas id="welcome-canvas"></canvas>
     <div class="welcome-content">
       <h1 class="welcome-title">Welcome</h1>
@@ -436,6 +435,8 @@
     <div class="helper-hint">Drag to rotate · Scroll to zoom · Click any star</div>
   </div>
 
+  <!-- Portrait dot coordinates (must be in the same folder as index.html) -->
+  <script src="dots.js"></script>
   <script>
     const canvas = document.getElementById("galaxy");
     const ctx = canvas.getContext("2d");
@@ -1165,29 +1166,46 @@
     // Assembles twinkling stars (matching the main galaxy aesthetic) into your
     // portrait from `profile.jpg` (or a clean fallback silhouette if absent).
     // =========================================================================
+    // Welcome Dot-Portrait Intro (powered by dots.js, NO cursor float/repel)
+    // =========================================================================
     (function initWelcomePortrait() {
       const overlay = document.getElementById("welcome-overlay");
       const enterBtn = document.getElementById("welcome-enter");
       const wCanvas = document.getElementById("welcome-canvas");
       const wCtx = wCanvas.getContext("2d");
+      const P = window.DOT_PORTRAIT;
+
+      const CFG = {
+        keep: 1,      // 1 = every dot of your portrait
+        size: 1,      // dot size multiplier
+        intro: 1.1    // seconds each dot takes to fly in
+      };
+
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+      const ease = (p) => 1 - Math.pow(1 - p, 3);
 
       let ww = 0, wh = 0, wDpr = 1;
-      let portraitStars = [];
+      let dots = [];
       let bgStars = [];
       let welcomeActive = true;
-      let wTime = 0;
+      let t0 = performance.now();
+      let rafId = 0;
 
-      function resizeWelcome() {
-        wDpr = Math.min(window.devicePixelRatio || 1, 2);
-        ww = window.innerWidth;
-        wh = window.innerHeight;
-        wCanvas.width = Math.floor(ww * wDpr);
-        wCanvas.height = Math.floor(wh * wDpr);
-        wCanvas.style.width = ww + "px";
-        wCanvas.style.height = wh + "px";
-        wCtx.setTransform(wDpr, 0, 0, wDpr, 0, 0);
-        buildBgStars();
-      }
+      // One soft glowing dot sprite, drawn once and reused
+      const sprite = (() => {
+        const s = document.createElement("canvas");
+        s.width = s.height = 64;
+        const g = s.getContext("2d");
+        const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+        gr.addColorStop(0, "rgba(255,255,255,1)");
+        gr.addColorStop(0.22, "rgba(240,244,255,1)");
+        gr.addColorStop(0.4, "rgba(150,170,255,0.22)");
+        gr.addColorStop(1, "rgba(90,110,255,0)");
+        g.fillStyle = gr;
+        g.fillRect(0, 0, 64, 64);
+        return s;
+      })();
 
       function buildBgStars() {
         bgStars = Array.from({ length: 120 }, () => ({
@@ -1199,113 +1217,76 @@
         }));
       }
 
-      function drawGlowingStar(x, y, r, alpha) {
-        if (r > 1.35) {
-          const glow = wCtx.createRadialGradient(x, y, 0, x, y, r * 3.8);
-          glow.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
-          glow.addColorStop(0.35, `rgba(215, 232, 255, ${alpha * 0.32})`);
-          glow.addColorStop(1, "rgba(255, 255, 255, 0)");
-          wCtx.fillStyle = glow;
-          wCtx.beginPath();
-          wCtx.arc(x, y, r * 3.8, 0, Math.PI * 2);
-          wCtx.fill();
+      function buildPortrait() {
+        dots = [];
+        if (!P || !P.d) return;
+
+        const maxW = Math.min(ww * 0.92, 560);
+        const maxH = wh * 0.72;
+        const k = Math.min(maxW / P.w, maxH / P.h);
+        const drawW = P.w * k;
+        const drawH = P.h * k;
+        const offsetX = (ww - drawW) / 2;
+        const offsetY = (wh - drawH) / 2 - wh * 0.05;
+        const size = Math.max(5.5, 11 * k) * CFG.size;
+
+        for (let i = 0; i < P.d.length; i += 3) {
+          if (Math.random() > CFG.keep) continue;
+          const hx = offsetX + P.d[i] * k;
+          const hy = offsetY + P.d[i + 1] * k;
+          const v = P.d[i + 2] / 255;
+          dots.push({
+            hx, hy, v, s: size,
+            ph: Math.random() * 6.28,
+            d: Math.random() * 0.6 + ((P.d[i + 1] * k) / drawH) * 0.6,
+            sx: (Math.random() - 0.5) * 60,
+            sy: (Math.random() - 0.5) * 60 + 40
+          });
         }
-        wCtx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, alpha * 1.15)})`;
-        wCtx.beginPath();
-        wCtx.arc(x, y, r, 0, Math.PI * 2);
-        wCtx.fill();
       }
 
-      function spawnFromPoints(points) {
-        portraitStars = points.map((pt) => {
-          const angle = Math.random() * Math.PI * 2;
-          const dist = Math.max(ww, wh) * (0.45 + Math.random() * 0.55);
-          return {
-            x: ww / 2 + Math.cos(angle) * dist,
-            y: wh / 2 + Math.sin(angle) * dist,
-            tx: pt.x,
-            ty: pt.y,
-            r: pt.r,
-            a: pt.a,
-            speed: 0.025 + Math.random() * 0.035,
-            phase: Math.random() * Math.PI * 2
-          };
-        });
+      function resizeWelcome() {
+        wDpr = Math.min(window.devicePixelRatio || 1, 2);
+        ww = window.innerWidth;
+        wh = window.innerHeight;
+        wCanvas.width = Math.floor(ww * wDpr);
+        wCanvas.height = Math.floor(wh * wDpr);
+        wCanvas.style.width = ww + "px";
+        wCanvas.style.height = wh + "px";
+        wCtx.setTransform(wDpr, 0, 0, wDpr, 0, 0);
+        buildBgStars();
+        buildPortrait();
       }
 
-      function sampleImageToStars(img) {
-        const off = document.createElement("canvas");
-        const safeW = ww || window.innerWidth || 800;
-        const safeH = wh || window.innerHeight || 600;
-        const maxSize = Math.max(220, Math.min(safeW * 0.64, safeH * 0.68, 520));
-        const ratio = (img.width || 1) / (img.height || 1);
-        const dw = Math.max(1, Math.round(ratio >= 1 ? maxSize : maxSize * ratio));
-        const dh = Math.max(1, Math.round(ratio >= 1 ? maxSize / ratio : maxSize));
-        off.width = dw;
-        off.height = dh;
-        const oCtx = off.getContext("2d");
-        oCtx.fillStyle = "#000000";
-        oCtx.fillRect(0, 0, dw, dh);
-        oCtx.drawImage(img, 0, 0, dw, dh);
-
-        let data;
-        try {
-          data = oCtx.getImageData(0, 0, dw, dh).data;
-        } catch (err) {
-          // If canvas pixel reading is blocked, show the clean blended image instead
-          const pImg = document.getElementById("welcome-portrait-img");
-          if (pImg) pImg.classList.add("visible");
-          return;
-        }
-
-        const offsetX = (safeW - dw) / 2;
-        const offsetY = (safeH - dh) / 2 - safeH * 0.06;
-        const pts = [];
-
-        // Directly sample bright white dots from dot_portrait_clean_2.png (dark background)
-        const step = 2;
-        for (let y = 0; y < dh; y += step) {
-          for (let x = 0; x < dw; x += step) {
-            const i = (y * dw + x) * 4;
-            const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-            if (lum > 48) {
-              const strength = Math.min(1, (lum - 48) / 207);
-              pts.push({
-                x: offsetX + x + (Math.random() - 0.5) * 0.8,
-                y: offsetY + y + (Math.random() - 0.5) * 0.8,
-                r: 0.5 + strength * 0.75,
-                a: 0.35 + strength * 0.65
-              });
-            }
-          }
-        }
-        spawnFromPoints(pts);
-      }
-
-      function renderWelcome() {
+      function renderWelcome(now) {
         if (!welcomeActive) return;
-        wTime += 0.016;
+        const t = (now - t0) / 1000;
 
         wCtx.fillStyle = "#000000";
         wCtx.fillRect(0, 0, ww, wh);
 
         // Background twinkling stars matching the main home page
         for (const s of bgStars) {
-          const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(wTime * 1.3 + s.phase));
-          drawGlowingStar(s.x, s.y, s.r, s.a * twinkle);
+          const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 1.3 + s.phase));
+          wCtx.globalAlpha = s.a * tw;
+          wCtx.fillStyle = "#ffffff";
+          wCtx.beginPath();
+          wCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          wCtx.fill();
         }
 
-        // Portrait stars flying in & gently breathing in place
-        for (const p of portraitStars) {
-          p.x += (p.tx - p.x) * p.speed;
-          p.y += (p.ty - p.y) * p.speed;
-          const breathX = Math.sin(wTime * 1.1 + p.phase) * 0.65;
-          const breathY = Math.cos(wTime * 0.9 + p.phase) * 0.65;
-          const twinkle = 0.68 + 0.32 * Math.sin(wTime * 2.2 + p.phase);
-          drawGlowingStar(p.x + breathX, p.y + breathY, p.r, p.a * twinkle);
+        // Exact dot portrait (fly-in intro + subtle twinkle, NO cursor float/repel)
+        for (const d of dots) {
+          const p = reduce ? 1 : ease(clamp((t - d.d) / CFG.intro));
+          const x = d.hx + (1 - p) * d.sx;
+          const y = d.hy + (1 - p) * d.sy;
+          const tw = reduce ? 1 : 0.9 + 0.1 * Math.sin(t * 2.2 + d.ph);
+          wCtx.globalAlpha = clamp(0.3 + 0.7 * d.v) * p * tw;
+          wCtx.drawImage(sprite, x - d.s / 2, y - d.s / 2, d.s, d.s);
         }
+        wCtx.globalAlpha = 1;
 
-        requestAnimationFrame(renderWelcome);
+        rafId = requestAnimationFrame(renderWelcome);
       }
 
       resizeWelcome();
@@ -1313,15 +1294,7 @@
         if (welcomeActive) resizeWelcome();
       });
 
-      const portraitImg = new Image();
-      portraitImg.onload = () => sampleImageToStars(portraitImg);
-      portraitImg.onerror = () => {
-        // No fake oval silhouette — keep the starry night sky clean if image isn't uploaded yet
-        portraitStars = [];
-      };
-      portraitImg.src = "dot_portrait_clean_3.png";
-
-      renderWelcome();
+      rafId = requestAnimationFrame(renderWelcome);
 
       enterBtn.addEventListener("click", () => {
         // Trigger smooth warp-in animation on the main 3D galaxy home page
@@ -1334,6 +1307,7 @@
         overlay.classList.add("hidden");
         setTimeout(() => {
           welcomeActive = false;
+          cancelAnimationFrame(rafId);
         }, 900);
       });
     })();
