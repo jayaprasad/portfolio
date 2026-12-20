@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jayaprasad VN — Interactive Galaxy Constellation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #000000;
+      --text: #f8fafc;
+      --muted: rgba(255, 255, 255, 0.45);
+      --line: rgba(255, 255, 255, 0.14);
+      --glass: rgba(10, 12, 18, 0.72);
+      --blue: #60a5fa;
+      --font-sans: "Space Grotesk", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: "JetBrains Mono", monospace;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000000;
+      color: var(--text);
+      font-family: var(--font-sans);
+      overflow: hidden;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    canvas#galaxy {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: #000000;
+      cursor: grab;
+    }
+
+    canvas#galaxy:active { cursor: grabbing; }
+
+    .pull-back {
+      position: fixed;
+      top: 28px;
+      left: 28px;
+      z-index: 20;
+      background: none;
+      border: none;
+      color: rgba(255, 255, 255, 0.55);
+      font-family: inherit;
+      font-size: 0.85rem;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, color 0.2s ease;
+    }
+
+    .pull-back.visible { opacity: 1; pointer-events: auto; }
+    .pull-back:hover { color: #ffffff; }
+
+    .ask-star-pill {
+      position: fixed;
+      z-index: 22;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(96, 165, 250, 0.9);
+      color: #050814;
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      pointer-events: none;
+      transform: translate(-50%, -100%);
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      box-shadow: 0 0 22px rgba(96, 165, 250, 0.55);
+    }
+
+    .ask-star-pill.visible { opacity: 1; }
+
+    .icon-btn {
+      background: none;
+      border: none;
+      color: rgba(255, 255, 255, 0.6);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px;
+      border-radius: 50%;
+      transition: color 0.2s, background 0.2s;
+    }
+
+    .icon-btn:hover { color: #ffffff; background: rgba(255, 255, 255, 0.08); }
+
+    .bottom-wrap {
+      position: fixed;
+      bottom: 26px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      width: min(500px, calc(100vw - 32px));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .search-pill {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px 8px 22px;
+      border-radius: 999px;
+      background: rgba(12, 14, 20, 0.76);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .search-pill:focus-within {
+      border-color: rgba(255, 255, 255, 0.38);
+      box-shadow: 0 0 24px rgba(96, 165, 250, 0.16);
+    }
+
+    .search-pill input {
+      flex: 1;
+      background: none;
+      border: none;
+      outline: none;
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.9rem;
+      -webkit-user-select: text;
+      user-select: text;
+    }
+
+    .search-pill input::placeholder { color: rgba(255, 255, 255, 0.42); }
+
+    .mic-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.04);
+      color: rgba(255, 255, 255, 0.85);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.2s, border-color 0.2s;
+    }
+
+    .mic-btn:hover { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.4); }
+
+    .helper-hint { font-size: 0.72rem; color: rgba(255, 255, 255, 0.38); }
+
+    .drawer {
+      position: fixed;
+      right: 28px;
+      top: 40px;
+      width: min(360px, calc(100vw - 48px));
+      max-height: calc(100vh - 130px);
+      overflow-y: auto;
+      z-index: 30;
+      background: rgba(8, 10, 16, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 20px;
+      padding: 26px;
+      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: blur(18px);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+
+    .drawer.hidden { opacity: 0; transform: translateX(24px); pointer-events: none; }
+
+    .drawer-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .drawer-cat {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.12em;
+      color: var(--blue);
+      text-transform: uppercase;
+    }
+
+    .drawer h2 { font-size: 1.5rem; font-weight: 500; margin-bottom: 10px; letter-spacing: -0.02em; }
+
+    .drawer p {
+      font-size: 0.92rem;
+      line-height: 1.65;
+      color: rgba(255, 255, 255, 0.72);
+      margin-bottom: 18px;
+    }
+
+    .drawer-tags { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 20px; }
+
+    .drawer-tags span {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: rgba(255, 255, 255, 0.8);
+    }
+
+    .drawer-highlights {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin-bottom: 18px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .drawer-highlights li {
+      font-size: 0.84rem;
+      line-height: 1.5;
+      color: rgba(255, 255, 255, 0.78);
+      padding-left: 16px;
+      position: relative;
+    }
+
+    .drawer-highlights li::before {
+      content: "✦";
+      position: absolute;
+      left: 0;
+      top: 0;
+      color: var(--blue);
+      font-size: 0.72rem;
+    }
+
+    .drawer-meta {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .drawer-meta-item {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .drawer-meta-item small {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .drawer-meta-item strong {
+      font-size: 0.88rem;
+      font-weight: 500;
+      color: #f8fafc;
+    }
+
+    .drawer-subs-title {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .drawer-subs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .drawer-subs span {
+      font-size: 0.74rem;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: rgba(96, 165, 250, 0.1);
+      border: 1px solid rgba(96, 165, 250, 0.25);
+      color: #bfdbfe;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="galaxy"></canvas>
+
+  <button id="pull-back" class="pull-back" type="button">← Reset view</button>
+  <div id="ask-pill" class="ask-star-pill">Click to explore</div>
+
+  <aside id="drawer" class="drawer hidden">
+    <div class="drawer-top">
+      <span id="drawer-cat" class="drawer-cat"></span>
+      <button id="drawer-close" class="icon-btn" type="button" aria-label="Close">✕</button>
+    </div>
+    <h2 id="drawer-title"></h2>
+    <p id="drawer-desc"></p>
+    <div id="drawer-meta" class="drawer-meta"></div>
+    <div id="drawer-tags" class="drawer-tags"></div>
+    <ul id="drawer-highlights" class="drawer-highlights"></ul>
+    <div id="drawer-subs-wrap" style="display:none;">
+      <div class="drawer-subs-title">Sub-branch stars</div>
+      <div id="drawer-subs" class="drawer-subs"></div>
+    </div>
+  </aside>
+
+  <div class="bottom-wrap">
+    <div class="search-pill">
+      <input id="search-input" type="text" placeholder="Ask about ESP32, STM32, ISTE, Web & Design..." />
+      <button id="mic-btn" class="mic-btn" type="button" aria-label="Focus search">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" y1="19" x2="12" y2="23"/>
+          <line x1="8" y1="23" x2="16" y2="23"/>
+        </svg>
+      </button>
+    </div>
+    <div class="helper-hint">Drag to rotate · Scroll to zoom · Click any star</div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("galaxy");
+    const ctx = canvas.getContext("2d");
+
+    const pullBackBtn = document.getElementById("pull-back");
+    const askPill = document.getElementById("ask-pill");
+    const drawer = document.getElementById("drawer");
+    const drawerCat = document.getElementById("drawer-cat");
+    const drawerTitle = document.getElementById("drawer-title");
+    const drawerDesc = document.getElementById("drawer-desc");
+    const drawerMeta = document.getElementById("drawer-meta");
+    const drawerTags = document.getElementById("drawer-tags");
+    const drawerHighlights = document.getElementById("drawer-highlights");
+    const drawerSubsWrap = document.getElementById("drawer-subs-wrap");
+    const drawerSubs = document.getElementById("drawer-subs");
+    const drawerClose = document.getElementById("drawer-close");
+    const searchInput = document.getElementById("search-input");
+    const micBtn = document.getElementById("mic-btn");
+
+    let W = 0, H = 0, DPR = 1;
+    function resize() {
+      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = Math.floor(W * DPR);
+      canvas.height = Math.floor(H * DPR);
+      canvas.style.width = W + "px";
+      canvas.style.height = H + "px";
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    // Camera state
+    let rotY = 0, rotX = 0;
+    let targetRotY = 0, targetRotX = 0;
+    let camZ = 820, targetCamZ = 820;
+    const MIN_Z = 340, MAX_Z = 1280;
+    let scrollVelocity = 0;
+
+    let isDragging = false, lastX = 0, lastY = 0, dragDist = 0;
+    let mouseX = -999, mouseY = -999;
+    let hoveredId = null;
+    let selectedId = null;
+
+    // Nodes matching the airy reference constellation
+    const coreNode = {
+      id: "core",
+      label: "Jayaprasad VN",
+      category: "Core · Portfolio",
+      x: 0, y: 20, z: 0,
+      desc: "Embedded Systems Engineer, Designer & Builder crafting hardware-software experiences, IoT architectures, and interactive web interfaces.",
+      meta: [
+        { k: "Focus", v: "Embedded & Web" },
+        { k: "Base", v: "Bengaluru, India" }
+      ],
+      tags: ["ESP32", "STM32", "UI/UX", "IoT", "Leadership"],
+      highlights: [
+        "Designs low-level firmware alongside modern web interfaces.",
+        "Active technical community leader and event organizer.",
+        "Passionate about minimalist hardware and interactive design."
+      ]
+    };
+
+    const youNode = {
+      id: "you",
+      label: "You",
+      x: -360, y: 210, z: 90
+    };
+
+    const branches = [
+      {
+        id: "work",
+        label: "Work",
+        category: "Projects",
+        shape: "diamond",
+        x: 245, y: -195, z: -40,
+        desc: "Selected engineering builds spanning embedded hardware, automation prototypes, and full-stack web tools.",
+        meta: [{ k: "Builds", v: "12+ Projects" }, { k: "Stack", v: "C / JS / Python" }],
+        tags: ["IoT", "Automation", "Web Apps", "Prototypes"],
+        highlights: [
+          "End-to-end sensor telemetry dashboards with real-time streaming.",
+          "Custom PCB prototyping and enclosure design workflows.",
+          "Rapid MVP development from concept to live deployment."
+        ],
+        subs: [
+          { name: "Smart Telemetry", dx: -95, dy: -45, dz: 25 },
+          { name: "Edge Node v2", dx: -40, dy: -105, dz: -15 },
+          { name: "Auto Controller", dx: 65, dy: -85, dz: 20 },
+          { name: "Lab Dashboard", dx: 110, dy: 15, dz: -25 },
+          { name: "CLI Tools", dx: 50, dy: 80, dz: 30 },
+          { name: "Sensor Mesh", dx: -75, dy: 65, dz: -20 }
+        ]
+      },
+      {
+        id: "leadership",
+        label: "Leadership",
+        category: "Community",
+        shape: "rings",
+        x: -110, y: -175, z: 20,
+        desc: "Driving student tech initiatives, workshops, and collaborative hackathons through ISTE and campus communities.",
+        meta: [{ k: "Role", v: "Lead Organizer" }, { k: "Events", v: "15+ Hosted" }],
+        tags: ["ISTE", "Workshops", "Mentorship", "Public Speaking"],
+        highlights: [
+          "Led cross-functional teams for national-level technical fests.",
+          "Mentored 100+ peers in embedded C and web fundamentals.",
+          "Coordinated speaker sessions and hands-on hardware bootcamps."
+        ],
+        subs: [
+          { name: "ISTE Chapter", dx: -60, dy: -65, dz: 15 },
+          { name: "Hackathon Ops", dx: 45, dy: -70, dz: -15 },
+          { name: "Tech Workshops", dx: -80, dy: 10, dz: -10 },
+          { name: "Peer Mentoring", dx: 55, dy: 50, dz: 20 },
+          { name: "Team Strategy", dx: -25, dy: 75, dz: 10 }
+        ]
+      },
+      {
+        id: "embedded",
+        label: "Embedded Systems",
+        category: "Hardware",
+        shape: "hex",
+        x: 205, y: -15, z: 40,
+        desc: "Microcontroller firmware, real-time peripherals, wireless protocols, and reliable edge computing.",
+        meta: [{ k: "MCUs", v: "ESP32 / STM32" }, { k: "Protocols", v: "I2C / SPI / MQTT" }],
+        tags: ["ESP32", "STM32", "RTOS", "PCB", "MQTT"],
+        highlights: [
+          "Low-power sleep scheduling and OTA firmware updates.",
+          "Custom drivers for IMU, OLED, and environmental sensors.",
+          "Deterministic FreeRTOS task pipelines for sensor fusion."
+        ],
+        subs: [
+          { name: "ESP32 Core", dx: 65, dy: -45, dz: 20 },
+          { name: "STM32 HAL", dx: -50, dy: -55, dz: -15 },
+          { name: "FreeRTOS", dx: 70, dy: 30, dz: -10 },
+          { name: "MQTT Broker", dx: 15, dy: 65, dz: 25 }
+        ]
+      },
+      {
+        id: "web",
+        label: "Web & Design",
+        category: "Creative Tech",
+        shape: "hex",
+        x: -245, y: 65, z: -20,
+        desc: "Clean, responsive interfaces, interactive canvas visuals, and minimalist design systems built for clarity.",
+        meta: [{ k: "Craft", v: "UI / Interactive" }, { k: "Tools", v: "Canvas / CSS / JS" }],
+        tags: ["UI/UX", "Canvas", "Motion", "Design Systems"],
+        highlights: [
+          "Zero-dependency interactive visuals with smooth 60fps rendering.",
+          "Consistent typographic rhythm and dark-mode aesthetics.",
+          "Accessible, mobile-first layouts with crisp micro-interactions."
+        ],
+        subs: [
+          { name: "Canvas Motion", dx: -65, dy: -40, dz: 15 },
+          { name: "UI Systems", dx: -55, dy: 45, dz: -10 },
+          { name: "Typography", dx: 35, dy: -60, dz: 20 },
+          { name: "Prototyping", dx: 55, dy: 35, dz: -15 }
+        ]
+      },
+      {
+        id: "ncc",
+        label: "NCC & Sports",
+        category: "Discipline",
+        shape: "poly",
+        x: 65, y: 155, z: 30,
+        desc: "Resilience, teamwork, and focus forged through National Cadet Corps training and competitive athletics.",
+        meta: [{ k: "Focus", v: "Discipline" }, { k: "Values", v: "Grit & Unity" }],
+        tags: ["NCC", "Athletics", "Teamwork", "Endurance"],
+        highlights: [
+          "Consistent participation in camps, drills, and leadership parades.",
+          "Balances physical conditioning with demanding engineering schedules.",
+          "Applies calm, structured decision-making under pressure."
+        ],
+        subs: [
+          { name: "NCC Camps", dx: 60, dy: -30, dz: 15 },
+          { name: "Track & Fitness", dx: -55, dy: 35, dz: -15 },
+          { name: "Drill & Lead", dx: 20, dy: 65, dz: 20 }
+        ]
+      },
+      {
+        id: "contact",
+        label: "Contact",
+        category: "Connect",
+        shape: "orbits",
+        x: -75, y: 105, z: 65,
+        desc: "Open to embedded systems collaborations, creative web builds, internships, and interesting conversations.",
+        meta: [{ k: "Status", v: "Open to Collab" }, { k: "Reply", v: "< 24 Hours" }],
+        tags: ["GitHub", "LinkedIn", "Email", "Collaborate"],
+        highlights: [
+          "Happy to discuss firmware, IoT, or interactive web projects.",
+          "Available for remote and Bengaluru-based opportunities.",
+          "Reach out with an idea, prototype, or question."
+        ],
+        subs: [
+          { name: "Email", dx: -50, dy: -35, dz: 15 },
+          { name: "GitHub", dx: 45, dy: -30, dz: -10 },
+          { name: "LinkedIn", dx: 0, dy: 55, dz: 20 }
+        ]
+      }
+    ];
+
+    const crossLinks = [
+      ["work", "embedded"],
+      ["work", "leadership"],
+      ["web", "contact"],
+      ["embedded", "ncc"],
+      ["leadership", "web"]
+    ];
+
+    // Background 3D galaxy stars
+    const galaxyStars = Array.from({ length: 650 }, () => ({
+      x: (Math.random() - 0.5) * 2600,
+      y: (Math.random() - 0.5) * 1800,
+      z: (Math.random() - 0.5) * 2200,
+      r: Math.random() * 1.4 + 0.3,
+      a: Math.random() * 0.55 + 0.15
+    }));
+
+    // Ambient floating stars
+    const floatingStars = Array.from({ length: 45 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      vx: (Math.random() - 0.5) * 0.00004,
+      vy: (Math.random() - 0.5) * 0.00004,
+      r: Math.random() * 1.8 + 0.6,
+      phase: Math.random() * Math.PI * 2
+    }));
+
+    function project(x, y, z) {
+      const cy = Math.cos(rotY), sy = Math.sin(rotY);
+      const cx = Math.cos(rotX), sx = Math.sin(rotX);
+
+      let x1 = x * cy - z * sy;
+      let z1 = z * cy + x * sy;
+      let y1 = y * cx - z1 * sx;
+      let z2 = z1 * cx + y * sx;
+
+      const fov = 720;
+      const dz = fov + z2 + camZ - 320;
+      if (dz < 20) return null;
+      const scale = fov / dz;
+      return {
+        x: W / 2 + x1 * scale,
+        y: H / 2 + y1 * scale,
+        scale,
+        z: z2
+      };
+    }
+
+    function drawDottedCurve(p1, p2, bend, time, count, color, isBlue = false) {
+      const mx = (p1.x + p2.x) / 2;
+      const my = (p1.y + p2.y) / 2;
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const cx = mx + nx * bend;
+      const cy = my + ny * bend;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.quadraticCurveTo(cx, cy, p2.x, p2.y);
+      ctx.strokeStyle = isBlue ? "rgba(96, 165, 250, 0.35)" : "rgba(255, 255, 255, 0.14)";
+      ctx.lineWidth = isBlue ? 1.1 : 0.7;
+      ctx.stroke();
+
+      for (let i = 0; i <= count; i++) {
+        const t = ((i / count) + time * (isBlue ? 0.12 : 0.05)) % 1;
+        const u = 1 - t;
+        const px = u * u * p1.x + 2 * u * t * cx + t * t * p2.x;
+        const py = u * u * p1.y + 2 * u * t * cy + t * t * p2.y;
+        const r = isBlue ? 1.2 + Math.sin(t * Math.PI) * 1.4 : 0.75 + Math.sin(t * Math.PI) * 0.7;
+        ctx.fillStyle = color;
+        ctx.globalAlpha = (isBlue ? 0.3 : 0.18) + Math.sin(t * Math.PI) * (isBlue ? 0.7 : 0.45);
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawWireframe(shape, x, y, size, alpha) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+      ctx.lineWidth = 0.85;
+
+      if (shape === "diamond") {
+        ctx.beginPath();
+        ctx.moveTo(0, -size);
+        ctx.lineTo(size * 0.85, 0);
+        ctx.lineTo(0, size);
+        ctx.lineTo(-size * 0.85, 0);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, -size); ctx.lineTo(0, size);
+        ctx.moveTo(-size * 0.85, 0); ctx.lineTo(size * 0.85, 0);
+        ctx.strokeStyle = `rgba(255, 255, 255, ${alpha * 0.45})`;
+        ctx.stroke();
+      } else if (shape === "rings") {
+        [0.45, 0.78, 1.15].forEach((m) => {
+          ctx.beginPath();
+          ctx.arc(0, 0, size * m, 0, Math.PI * 2);
+          ctx.stroke();
+        });
+      } else if (shape === "hex" || shape === "poly") {
+        const sides = shape === "hex" ? 6 : 5;
+        ctx.beginPath();
+        for (let i = 0; i < sides; i++) {
+          const a = (i / sides) * Math.PI * 2 - Math.PI / 2;
+          const px = Math.cos(a) * size;
+          const py = Math.sin(a) * size;
+          i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(255, 255, 255, ${alpha * 0.35})`;
+        for (let i = 0; i < sides; i++) {
+          const a = (i / sides) * Math.PI * 2 - Math.PI / 2;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(a) * size, Math.sin(a) * size);
+          ctx.stroke();
+        }
+      } else if (shape === "orbits") {
+        ctx.beginPath();
+        ctx.arc(0, 0, size * 0.9, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.rotate(-0.6);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, size * 1.15, size * 0.35, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawLabelPill(text, x, y, alpha = 1) {
+      ctx.save();
+      ctx.font = '500 12px "Space Grotesk", sans-serif';
+      const tw = ctx.measureText(text).width;
+      const px = 8, py = 4;
+      const bw = tw + px * 2, bh = 22;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(8, 10, 16, 0.72)";
+      ctx.beginPath();
+      ctx.roundRect(x - 4, y - bh / 2, bw, bh, 999);
+      ctx.fill();
+      ctx.fillStyle = "rgba(248, 250, 252, 0.92)";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, x + px - 4, y + 0.5);
+      ctx.restore();
+    }
+
+    function openDrawer(node) {
+      selectedId = node.id;
+      drawerCat.textContent = node.category || "";
+      drawerTitle.textContent = node.label;
+      drawerDesc.textContent = node.desc || "";
+
+      drawerMeta.innerHTML = (node.meta || [])
+        .map((m) => `<div class="drawer-meta-item"><small>${m.k}</small><strong>${m.v}</strong></div>`)
+        .join("");
+
+      drawerTags.innerHTML = (node.tags || []).map((t) => `<span>${t}</span>`).join("");
+      drawerHighlights.innerHTML = (node.highlights || []).map((h) => `<li>${h}</li>`).join("");
+
+      if (node.subs && node.subs.length) {
+        drawerSubsWrap.style.display = "block";
+        drawerSubs.innerHTML = node.subs.map((s) => `<span>${s.name}</span>`).join("");
+      } else {
+        drawerSubsWrap.style.display = "none";
+      }
+
+      drawer.classList.remove("hidden");
+      pullBackBtn.classList.add("visible");
+    }
+
+    function closeDrawer() {
+      selectedId = null;
+      drawer.classList.add("hidden");
+      if (Math.abs(rotY) < 0.05 && Math.abs(rotX) < 0.05 && Math.abs(camZ - 820) < 40) {
+        pullBackBtn.classList.remove("visible");
+      }
+    }
+
+    drawerClose.addEventListener("click", closeDrawer);
+    pullBackBtn.addEventListener("click", () => {
+      targetRotY = 0;
+      targetRotX = 0;
+      targetCamZ = 820;
+      closeDrawer();
+    });
+
+    function handleSearch(q) {
+      const term = q.trim().toLowerCase();
+      if (!term) return;
+      if (coreNode.label.toLowerCase().includes(term)) return openDrawer(coreNode);
+      const found = branches.find(
+        (b) =>
+          b.label.toLowerCase().includes(term) ||
+          b.tags.some((t) => t.toLowerCase().includes(term)) ||
+          b.subs.some((s) => s.name.toLowerCase().includes(term))
+      );
+      if (found) {
+        openDrawer(found);
+        targetCamZ = 560;
+      }
+    }
+
+    searchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") handleSearch(searchInput.value);
+    });
+    micBtn.addEventListener("click", () => searchInput.focus());
+
+    canvas.addEventListener("mousedown", (e) => {
+      isDragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      dragDist = 0;
+    });
+
+    window.addEventListener("mouseup", () => {
+      isDragging = false;
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      mouseX = e.clientX;
+      mouseY = e.clientY;
+      if (isDragging) {
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        dragDist += Math.hypot(dx, dy);
+        targetRotY += dx * 0.0045;
+        targetRotX = Math.max(-0.85, Math.min(0.85, targetRotX + dy * 0.004));
+        lastX = e.clientX;
+        lastY = e.clientY;
+      }
+    });
+
+    canvas.addEventListener("click", () => {
+      if (dragDist > 6) return;
+      if (!hoveredId) return;
+      if (hoveredId === "core") openDrawer(coreNode);
+      else {
+        const b = branches.find((n) => n.id === hoveredId);
+        if (b) openDrawer(b);
+      }
+    });
+
+    canvas.addEventListener("wheel", (e) => {
+      const nextZ = Math.max(MIN_Z, Math.min(MAX_Z, targetCamZ + e.deltaY * 0.55));
+      if (nextZ !== targetCamZ) {
+        scrollVelocity = Math.max(-18, Math.min(18, e.deltaY * 0.08));
+        targetCamZ = nextZ;
+      } else {
+        scrollVelocity = 0;
+      }
+    }, { passive: true });
+
+    let time = 0;
+    function render() {
+      time += 0.016;
+      rotY += (targetRotY - rotY) * 0.08;
+      rotX += (targetRotX - rotX) * 0.08;
+      camZ += (targetCamZ - camZ) * 0.09;
+      scrollVelocity *= 0.88;
+
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, W, H);
+
+      // Floating ambient stars
+      for (const f of floatingStars) {
+        f.x = (f.x + f.vx + 1) % 1;
+        f.y = (f.y + f.vy + 1) % 1;
+        const twinkle = 0.25 + 0.35 * Math.sin(time * 1.4 + f.phase);
+        ctx.fillStyle = `rgba(255,255,255,${twinkle})`;
+        ctx.beginPath();
+        ctx.arc(f.x * W, f.y * H, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 3D galaxy starfield + subtle scroll warp streaks
+      const streak = Math.abs(scrollVelocity) > 0.35 ? scrollVelocity * 2.2 : 0;
+      for (const s of galaxyStars) {
+        const p = project(s.x, s.y, s.z);
+        if (!p || p.x < -40 || p.x > W + 40 || p.y < -40 || p.y > H + 40) continue;
+        if (streak !== 0) {
+          const dx = (p.x - W / 2) * 0.012 * Math.abs(streak);
+          const dy = (p.y - H / 2) * 0.012 * Math.abs(streak);
+          ctx.strokeStyle = `rgba(210, 225, 255, ${s.a * 0.55})`;
+          ctx.lineWidth = s.r * 0.9;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x - dx, p.y - dy);
+          ctx.stroke();
+        }
+        ctx.fillStyle = `rgba(255,255,255,${s.a})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const pCore = project(coreNode.x, coreNode.y, coreNode.z);
+      const pYou = project(youNode.x, youNode.y, youNode.z);
+      const projMap = {};
+      branches.forEach((b) => { projMap[b.id] = project(b.x, b.y, b.z); });
+
+      // Cross constellation links
+      ctx.save();
+      ctx.strokeStyle = "rgba(255,255,255,0.06)";
+      ctx.lineWidth = 0.7;
+      for (const [aId, bId] of crossLinks) {
+        const a = projMap[aId], b = projMap[bId];
+        if (!a || !b) continue;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Braided double-strand paths from core to branches
+      const zoomBoost = Math.max(1, 780 / camZ);
+      if (pCore) {
+        branches.forEach((b, idx) => {
+          const p = projMap[b.id];
+          if (!p) return;
+          const bend = (idx % 2 === 0 ? 1 : -1) * 34;
+          drawDottedCurve(pCore, p, bend, time, 18, "rgba(255,255,255,0.85)");
+          drawDottedCurve(pCore, p, bend * 0.55, time + 0.5, 14, "rgba(255,255,255,0.6)");
+        });
+      }
+
+      // Sweeping blue arc from You -> Core
+      if (pYou && pCore) {
+        drawDottedCurve(pYou, pCore, -75, time, 28, "#60a5fa", true);
+        const yGlow = ctx.createRadialGradient(pYou.x, pYou.y, 0, pYou.x, pYou.y, 28 * pYou.scale);
+        yGlow.addColorStop(0, "rgba(96, 165, 250, 0.95)");
+        yGlow.addColorStop(0.4, "rgba(59, 130, 246, 0.35)");
+        yGlow.addColorStop(1, "rgba(59, 130, 246, 0)");
+        ctx.fillStyle = yGlow;
+        ctx.beginPath();
+        ctx.arc(pYou.x, pYou.y, 28 * pYou.scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#dbeafe";
+        ctx.beginPath();
+        ctx.arc(pYou.x, pYou.y, 5.5 * pYou.scale, 0, Math.PI * 2);
+        ctx.fill();
+        drawLabelPill("You", pYou.x + 14, pYou.y + 2, 0.95);
+      }
+
+      // Hover detection
+      let nextHover = null;
+      let bestDist = 34;
+      if (pCore) {
+        const d = Math.hypot(mouseX - pCore.x, mouseY - pCore.y);
+        if (d < bestDist) { bestDist = d; nextHover = "core"; }
+      }
+      branches.forEach((b) => {
+        const p = projMap[b.id];
+        if (!p) return;
+        const d = Math.hypot(mouseX - p.x, mouseY - p.y);
+        if (d < bestDist) { bestDist = d; nextHover = b.id; }
+      });
+      hoveredId = nextHover;
+      canvas.style.cursor = isDragging ? "grabbing" : hoveredId ? "pointer" : "grab";
+
+      // Draw branches & sub-branch stars
+      const subReveal = Math.max(0, Math.min(1, (740 - camZ) / 190));
+      branches.forEach((b) => {
+        const p = projMap[b.id];
+        if (!p) return;
+        const active = hoveredId === b.id || selectedId === b.id;
+        const wireSize = (22 * p.scale) * Math.min(1.8, zoomBoost * 0.95);
+
+        drawWireframe(b.shape, p.x, p.y, wireSize, active ? 0.85 : 0.38);
+
+        // Sub-branch stars (hidden until scrolled in or branch is selected)
+        const showSubAlpha = selectedId === b.id ? 1 : subReveal;
+        if (showSubAlpha > 0.02) {
+          ctx.save();
+          ctx.globalAlpha = showSubAlpha;
+          b.subs.forEach((s) => {
+            const ps = project(b.x + s.dx, b.y + s.dy, b.z + s.dz);
+            if (!ps) return;
+            drawDottedCurve(p, ps, 14, time, 6, "rgba(255,255,255,0.65)");
+            const sr = Math.min(3.2, Math.max(1.6, 2.2 * ps.scale));
+            const sg = ctx.createRadialGradient(ps.x, ps.y, 0, ps.x, ps.y, sr * 3.8);
+            sg.addColorStop(0, "rgba(255,255,255,0.95)");
+            sg.addColorStop(1, "rgba(255,255,255,0)");
+            ctx.fillStyle = sg;
+            ctx.beginPath();
+            ctx.arc(ps.x, ps.y, sr * 3.8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(ps.x, ps.y, sr, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (selectedId === b.id) {
+              ctx.font = '400 10.5px "Space Grotesk", sans-serif';
+              ctx.fillStyle = "rgba(226, 232, 240, 0.9)";
+              ctx.fillText(s.name, ps.x + 8, ps.y + 3);
+            }
+          });
+          ctx.restore();
+        }
+
+        const br = Math.max(4.5, 6.2 * p.scale * Math.min(1.35, zoomBoost * 0.9));
+        const bg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, br * 3.4);
+        bg.addColorStop(0, "rgba(255,255,255,0.95)");
+        bg.addColorStop(0.45, "rgba(200,220,255,0.3)");
+        bg.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, br * 3.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, br, 0, Math.PI * 2);
+        ctx.fill();
+
+        drawLabelPill(b.label, p.x + wireSize + 10, p.y, active ? 1 : 0.78);
+      });
+
+      // Central core star (bigger than branch stars, controlled halo)
+      if (pCore) {
+        const cr = Math.max(10, 12.5 * pCore.scale);
+        const cg = ctx.createRadialGradient(pCore.x, pCore.y, 0, pCore.x, pCore.y, cr * 3.6);
+        cg.addColorStop(0, "rgba(255,255,255,0.9)");
+        cg.addColorStop(0.35, "rgba(220,235,255,0.28)");
+        cg.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(pCore.x, pCore.y, cr * 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(pCore.x, pCore.y, cr, 0, Math.PI * 2);
+        ctx.fill();
+        drawLabelPill(coreNode.label, pCore.x + cr + 12, pCore.y, 1);
+      }
+
+      // Hover tooltip pill
+      if (hoveredId) {
+        const p = hoveredId === "core" ? pCore : projMap[hoveredId];
+        if (p) {
+          askPill.style.left = p.x + "px";
+          askPill.style.top = (p.y - 28) + "px";
+          askPill.classList.add("visible");
+        }
+      } else {
+        askPill.classList.remove("visible");
+      }
+
+      requestAnimationFrame(render);
+    }
+    render();
+  </script>
+</body>
+</html>
